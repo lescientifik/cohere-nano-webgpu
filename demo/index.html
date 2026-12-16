@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dictée locale — Cohere Transcribe 2 Nano sur WebGPU</title>
+<meta name="description" content="Dictée en français en temps réel, calculée par la carte graphique de votre ordinateur. Rien ne quitte votre machine.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://openrouter.ai https://api.anthropic.com">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='8' y='2' width='8' height='13' rx='4' fill='%230b6e69'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v4' stroke='%230b6e69' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#f4f1ea, #121615); --card: light-dark(#fffdf8, #1a1f1e); --ink: light-dark(#1d2423, #e8ecea); --soft: light-dark(#66706e, #95a19e);
+    --line: light-dark(#e2ddd2, #2a312f); --accent: light-dark(#0b6e69, #5cc4ba); --accent-soft: light-dark(#dcefeb, #173431); --on-accent: light-dark(#fff, #0b1817);
+    --rec: light-dark(#c2412f, #f08372); --rec-soft: light-dark(#f8e1dc, #3a1f1b); --shadow: 0 1px 2px light-dark(#0000000d, #0006), 0 8px 24px light-dark(#0000000a, #0004);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--paper); color: var(--ink); font: 1rem/1.55 var(--sans); }
+  .wrap { max-width: 50rem; margin: auto; padding: 0 1.25rem; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { background: none; border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .85rem; cursor: pointer; transition: border-color .15s, background .15s; }
+  button:hover:not(:disabled) { border-color: var(--soft); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+  button.ghost { border-color: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  kbd { font: .78em/1 var(--sans); padding: .2em .45em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: .35em; background: var(--card); color: var(--soft); white-space: nowrap; }
+  .muted { color: var(--soft); }
+
+  header.top { display: flex; align-items: center; gap: 1rem; padding: 1.6rem 0 .6rem; }
+  header.top h1 { margin: 0; font: 600 1.9rem/1.1 var(--serif); letter-spacing: -.01em; }
+  header.top p { margin: .25rem 0 0; color: var(--soft); font-size: .92rem; }
+  header.top .gear { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.1rem; box-shadow: var(--shadow); }
+  #setup { margin: 1.2rem 0; padding: 1.2rem 1.4rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  #setup p { margin: 0; flex: 1 1 20rem; }
+  progress { width: 100%; height: 5px; accent-color: var(--accent); }
+
+  .stage { display: flex; align-items: center; gap: 1.4rem; margin: 1.4rem 0 1rem; }
+  #mic { position: relative; flex: none; width: 5.2rem; height: 5.2rem; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: var(--shadow); }
+  #mic svg { width: 2rem; height: 2rem; position: relative; z-index: 1; }
+  #mic::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; opacity: 0; transform: scale(var(--lvl, 1)); transition: transform 80ms linear, opacity .2s; }
+  #mic.on { background: var(--rec); }
+  #mic.on::before { background: var(--rec); opacity: .28; }
+  #mic.on.speech::before { opacity: .42; }
+  #mic .stop { display: none; } #mic.on .stop { display: block; } #mic.on .rec { display: none; }
+  #mic:disabled { opacity: .5; }
+  .stage .say { min-width: 0; }
+  #label { font: 600 1.35rem/1.2 var(--serif); }
+  #status { color: var(--soft); font-size: .92rem; min-height: 1.4em; }
+
+  .sheet { padding: 1.1rem 1.3rem 1rem; margin-bottom: 1rem; }
+  .sheet header { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+  .sheet h2 { margin: 0; font: 600 .82rem/1 var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--soft); }
+  .sheet header .tools { margin-left: auto; display: flex; gap: .4rem; }
+  .sheet header .tools button { padding: .3rem .7rem; font-size: .9rem; }
+  .page { font: 1.22rem/1.65 var(--serif); min-height: 7.5rem; overflow-wrap: anywhere; }
+  textarea.page { width: 100%; border: 0; background: none; resize: vertical; padding: 0; field-sizing: content; }
+  textarea.page:focus-visible { outline: none; }
+  textarea.page::placeholder, #live:empty::before { color: var(--soft); opacity: .8; }
+  #live { white-space: pre-wrap; }
+  #live:empty::before { content: "Votre texte s'écrit ici pendant que vous parlez."; }
+  .tentative { color: var(--soft); }
+
+  .prompts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 1rem; }
+  .prompts .chip { display: inline-flex; align-items: center; gap: .5rem; border-radius: 2rem; padding: .4rem .55rem .4rem .95rem; background: var(--card); box-shadow: var(--shadow); }
+  .prompts .chip:hover:not(:disabled) { border-color: var(--accent); }
+  .prompts .chip kbd { font-size: .7em; }
+  .prompts .add { border-style: dashed; border-radius: 2rem; color: var(--soft); }
+  .prompts .hint { color: var(--soft); font-size: .9rem; }
+
+  #result .model { font-size: .85rem; color: var(--soft); }
+  #result .page { min-height: 4rem; }
+  #thread { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .6rem; padding: 0; list-style: none; }
+  #thread li { font-size: .85rem; background: var(--accent-soft); border-radius: 1rem; padding: .15rem .7rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .follow { display: flex; gap: .5rem; align-items: flex-end; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+  .follow textarea { flex: 1; min-height: 2.6rem; max-height: 12rem; field-sizing: content; resize: none; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--paper); }
+  .micro { width: 2.6rem; height: 2.6rem; padding: 0; display: grid; place-items: center; border-radius: 50%; flex: none; }
+  .micro svg { width: 1.1rem; height: 1.1rem; }
+  .micro.on { background: var(--rec); color: var(--on-accent); border-color: transparent; }
+  .error { color: var(--rec); font-size: .92rem; margin: .4rem 0 0; }
+  .typing::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  footer { padding: 2rem 0 3rem; color: var(--soft); font-size: .85rem; }
+  footer a { color: inherit; }
+  .keys { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin-bottom: .6rem; }
+
+  dialog { border: 1px solid var(--line); border-radius: 1.1rem; background: var(--card); color: var(--ink); box-shadow: 0 20px 60px #0004; padding: 0; width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 3rem); }
+  dialog::backdrop { background: #0005; backdrop-filter: blur(2px); }
+  dialog form { padding: 1.3rem 1.5rem 1.2rem; }
+  dialog h2 { margin: 0 0 1rem; font: 600 1.35rem/1.2 var(--serif); }
+  dialog h3 { margin: 1.4rem 0 .5rem; font: 600 .8rem/1 var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--soft); }
+  .field { display: grid; gap: .3rem; margin-bottom: .8rem; position: relative; }
+  .field > span { font-size: .9rem; font-weight: 600; }
+  .field small { color: var(--soft); }
+  .field input, .field textarea { width: 100%; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--paper); }
+  .field textarea { min-height: 9rem; resize: vertical; field-sizing: content; max-height: 50vh; }
+  .row { display: flex; gap: .5rem; align-items: center; }
+  .row > input { flex: 1; }
+  .actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1.2rem; }
+  .actions .left { margin-right: auto; }
+  .switch { display: flex; align-items: center; gap: .6rem; margin: .4rem 0; cursor: pointer; }
+  .switch input { appearance: none; width: 2.2rem; height: 1.25rem; margin: 0; border-radius: 1rem; background: var(--line); position: relative; cursor: pointer; transition: background .15s; flex: none; }
+  .switch input::after { content: ""; position: absolute; inset: .18rem auto .18rem .18rem; aspect-ratio: 1; border-radius: 50%; background: var(--card); transition: translate .15s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { translate: .95rem; }
+  #shortcut.capturing { border-color: var(--accent); background: var(--accent-soft); }
+  #promptList { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+  #promptList li { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .6rem; }
+  #promptList li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #promptList li small { color: var(--soft); }
+  .combo { position: relative; }
+  .combo ul { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + .25rem); margin: 0; padding: .3rem; list-style: none; max-height: 16rem; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: .7rem; box-shadow: var(--shadow); }
+  .combo li { display: grid; padding: .35rem .6rem; border-radius: .45rem; cursor: pointer; }
+  .combo li small { color: var(--soft); font-size: .78rem; }
+  .combo li.active { background: var(--accent-soft); }
+  .combo li.empty { color: var(--soft); cursor: default; }
+  @media (max-width: 36rem) { header.top h1 { font-size: 1.5rem; } .stage { gap: 1rem; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Dictée locale</h1>
+      <p>Cohere Transcribe 2 Nano, calculé par la carte graphique de cet ordinateur. Votre voix ne quitte pas la machine.</p>
+    </div>
+    <button class="gear" id="openSettings" type="button" title="Réglages : clés, raccourci, consignes">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      Réglages
+    </button>
+  </header>
+
+  <section id="setup" class="card" hidden>
+    <p id="setupText">Le modèle (444 Mo) se télécharge une seule fois, puis reste dans ce navigateur.</p>
+    <button id="load" class="primary" type="button">Charger le modèle</button>
+    <progress id="bar" hidden></progress>
+  </section>
+
+  <section class="stage">
+    <button id="mic" type="button" aria-pressed="false" aria-label="Dicter" disabled>
+      <svg class="rec" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      <svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+    </button>
+    <div class="say">
+      <div id="label">Chargement</div>
+      <div id="status" role="status"></div>
+    </div>
+  </section>
+
+  <section class="sheet card" id="dictation">
+    <header>
+      <h2>Dictée</h2>
+      <div class="tools"><button id="copy" type="button" disabled title="Copier la dictée (Alt+C)">Copier</button><button id="clear" type="button" class="ghost" disabled>Effacer</button></div>
+    </header>
+    <div id="live" class="page" hidden></div>
+    <textarea id="transcript" class="page" placeholder="Votre texte s'écrit ici pendant que vous parlez. Une fois la dictée arrêtée, vous pouvez le corriger à la main." spellcheck="true"></textarea>
+  </section>
+
+  <nav class="prompts" id="prompts" aria-label="Consignes de retouche"></nav>
+
+  <section class="sheet card" id="result" hidden>
+    <header>
+      <h2 id="resultTitle">Retouche</h2>
+      <span class="model" id="resultModel"></span>
+      <div class="tools"><button id="halt" type="button" hidden>Arrêter</button><button id="copyResult" type="button" disabled title="Copier (Alt+C)">Copier</button><button id="edit" type="button" disabled>Modifier</button><button id="closeResult" type="button" class="ghost" title="Fermer">✕</button></div>
+    </header>
+    <ul id="thread"></ul>
+    <textarea id="output" class="page" spellcheck="true" aria-label="Texte retouché"></textarea>
+    <p class="error" id="resultError" hidden></p>
+    <form class="follow" id="follow" hidden>
+      <textarea id="instruction" data-dictee rows="1" placeholder="Nouvelle consigne : « plus court », « tutoie », « ajoute une formule de politesse »…"></textarea>
+      <button type="button" class="micro" data-for="instruction" title="Dicter la consigne"></button>
+      <button type="submit" class="primary">Envoyer</button>
+    </form>
+  </section>
+
+  <footer>
+    <div class="keys" id="keysHelp"></div>
+    Moteur WebGPU écrit à la main pour ce modèle ; poids int8 au format maison. Le nettoyage, lui, envoie le texte au fournisseur choisi, avec votre clé.
+    <a href="https://github.com/lescientifik/cohere-nano-webgpu">Code source</a>.
+  </footer>
+</div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Réglages</h2>
+    <h3>Clés d'API</h3>
+    <label class="field"><span>OpenRouter</span><div class="row"><input id="keyOpenrouter" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></div></label>
+    <label class="field"><span>Anthropic</span><div class="row"><input id="keyAnthropic" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div></label>
+    <p class="field"><small>Gardées dans ce navigateur (stockage local) et envoyées seulement au fournisseur concerné, au moment d'une retouche. Préférez une clé avec un plafond de dépense.</small></p>
+    <h3>Dictée</h3>
+    <div class="row"><span>Lancer et arrêter</span><button id="shortcut" type="button" title="Cliquer, puis appuyer sur la nouvelle combinaison"></button><button id="shortcutReset" type="button" class="ghost">Par défaut</button></div>
+    <label class="switch"><input type="checkbox" id="fast">Texte plus immédiat (carte graphique plus occupée)</label>
+    <label class="switch"><input type="checkbox" id="autocopy">Copier automatiquement la dictée à l'arrêt</label>
+    <h3>Consignes de retouche</h3>
+    <ul id="promptList"></ul>
+    <div class="actions"><button type="button" id="newPrompt" class="left">Nouvelle consigne</button><button value="close" class="primary">Fermer</button></div>
+  </form>
+</dialog>
+
+<dialog id="editor">
+  <form method="dialog" id="editorForm">
+    <h2 id="editorTitle">Nouvelle consigne</h2>
+    <label class="field"><span>Nom du bouton</span><input id="promptName" required maxlength="40" placeholder="Courriel, Compte rendu, Corriger…"></label>
+    <div class="field"><span>Modèle</span>
+      <div class="combo"><input id="promptModel" placeholder="Tapez pour filtrer : sonnet, gpt, gemini…" autocomplete="off" spellcheck="false"><ul id="modelList" hidden></ul></div>
+      <small id="modelNote"></small>
+    </div>
+    <div class="field"><span>Consigne</span>
+      <div class="row" style="align-items:flex-start"><textarea id="promptText" data-dictee placeholder="Dictez ou écrivez ce que le modèle doit faire du texte dicté."></textarea><button type="button" class="micro" data-for="promptText" title="Dicter la consigne"></button></div>
+      <small>Envoyée telle quelle comme consigne système ; le texte dicté suit en message.</small>
+    </div>
+    <p class="error" id="editorError" hidden></p>
+    <div class="actions"><button type="button" id="deletePrompt" class="left ghost">Supprimer</button><button value="cancel" formnovalidate type="submit">Annuler</button><button id="savePrompt" type="button" class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="./demo.ts"></script>
+</body>
+</html>

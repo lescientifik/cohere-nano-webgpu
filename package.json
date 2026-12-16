@@ -1,0 +1,8 @@
+{
+  "name": "cohere-nano-webgpu",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": { "build": "node --disable-warning=ExperimentalWarning tools/pages.mjs", "check": "tsc -p ." },
+  "devDependencies": { "@webgpu/types": "^0.1.74", "typescript": "^7.0.2" }
+}

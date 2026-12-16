@@ -1,0 +1,7 @@
+cohere-nano-webgpu, Apache 2.0 (voir LICENSE).
+
+Composants tiers
+- Cohere Transcribe 2 Nano (Cohere / Cohere Labs), Apache 2.0 : poids convertis en int8,
+  publiés sur https://huggingface.co/lescientifik/cohere-transcribe-2-nano-webgpu-int8
+- earshot (rjwittams), Apache 2.0 : src/mel.ts, src/guard.ts et src/tokenizer.ts en dérivent.
+- Silero VAD v6.3 (snakers4), MIT : poids dans app/assets, réseau réécrit en TypeScript (src/vad.ts).
