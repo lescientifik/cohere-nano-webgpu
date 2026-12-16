@@ -150,8 +150,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".micro")) {
 worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
   switch (data.type) {
     case "progress": {
-      bar.max = data.total; bar.value = data.got;
-      setupText.textContent = data.got < data.total ? `Téléchargement du modèle : ${Math.round(data.got / 1e6)} / ${Math.round(data.total / 1e6)} Mo` : "Préparation de la carte graphique…";
+      const done = data.got >= data.total;
+      if (downloading) { bar.max = data.total; bar.value = data.got; setupText.textContent = done ? "Préparation de la carte graphique…" : `Téléchargement du modèle : ${Math.round(data.got / 1e6)} / ${Math.round(data.total / 1e6)} Mo`; }
+      else status.textContent = done ? "Préparation de la carte graphique…" : `Lecture du modèle enregistré : ${Math.round((100 * data.got) / data.total)} %`;
       break;
     }
     case "ready": setup.hidden = true; set("ready"); break;
@@ -166,19 +167,22 @@ worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
 worker.onerror = (e) => set("dead", `Le fil de calcul s'est arrêté : ${e.message}. Rechargez la page.`);
 addEventListener("beforeunload", (e) => { if (state === "live") e.preventDefault(); });
 
-function load() {
-  loadBtn.hidden = true; bar.hidden = false; setup.hidden = false;
-  setupText.textContent = local ? "Chargement du modèle…" : "Téléchargement du modèle…";
+/** downloading : premier téléchargement, avec la carte et sa barre ; sinon lecture du cache, discrète, sous le micro. */
+let downloading = false;
+function load(download = true) {
+  downloading = download;
+  loadBtn.hidden = true; bar.hidden = !download; setup.hidden = !download;
+  setupText.textContent = "Téléchargement du modèle…";
   void navigator.storage?.persist?.().catch(() => false); // demande à garder les poids même si le disque se remplit
-  set("loading");
+  set("loading", download ? "" : "Lecture du modèle enregistré…");
   send({ type: "load", base, model: weights, cache: local ? undefined : CACHE });
 }
-loadBtn.onclick = load;
+loadBtn.onclick = () => load();
 
 async function boot() {
   if (!("gpu" in navigator)) { setup.hidden = false; loadBtn.hidden = true; setupText.textContent = "Ce navigateur n'a pas WebGPU. Ouvrez la page dans Chrome ou Edge récents, sur ordinateur."; set("dead"); return; }
   const cached = !local && "caches" in self && !!(await (await caches.open(CACHE)).match(`${weights}model.bin`).catch(() => undefined));
-  if (local || cached) load();
+  if (local || cached) load(false);
   else { setup.hidden = false; set("idle", "Chargez le modèle pour commencer."); }
 }
 
