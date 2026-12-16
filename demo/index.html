@@ -98,6 +98,7 @@
   .field { display: grid; gap: .3rem; margin-bottom: .8rem; position: relative; }
   .field > span { font-size: .9rem; font-weight: 600; }
   .field small { color: var(--soft); }
+  .field select { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--paper); }
   .field input, .field textarea { width: 100%; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--paper); }
   .field textarea { min-height: 9rem; resize: vertical; field-sizing: content; max-height: 50vh; }
   .row { display: flex; gap: .5rem; align-items: center; }
@@ -197,6 +198,7 @@
     <p class="field"><small>Gardées dans ce navigateur (stockage local) et envoyées seulement au fournisseur concerné, au moment d'une retouche. Préférez une clé avec un plafond de dépense.</small></p>
     <h3>Dictée</h3>
     <div class="row"><span>Lancer et arrêter</span><button id="shortcut" type="button" title="Cliquer, puis appuyer sur la nouvelle combinaison"></button><button id="shortcutReset" type="button" class="ghost">Par défaut</button></div>
+    <label class="field" style="margin-top:.6rem"><span>Langue parlée</span><select id="language"></select><small>La détection automatique reconnaît la langue à chaque phrase ; une langue fixe est un peu plus sûre sur les phrases très courtes.</small></label>
     <label class="switch"><input type="checkbox" id="fast">Texte plus immédiat (carte graphique plus occupée)</label>
     <label class="switch"><input type="checkbox" id="autocopy">Copier automatiquement la dictée à l'arrêt</label>
     <h3>Consignes de retouche</h3>

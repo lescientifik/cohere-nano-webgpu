@@ -30,7 +30,7 @@ export const TUNING: Tuning = { pause: 2.5, settle: 0.18, max: 30, preroll: 0.5,
 export interface Sentence { start: number; end: number; text: string }
 export interface LiveUpdate { finals: Sentence[]; tentative: string; /** durée du dernier calcul */ ms: number; /** audio entendu quand ce texte a été calculé */ heard: number }
 export interface Asr { filters: Float32Array; vad: Vad; transcribeChunk(audio: Float32Array, o?: ChunkOptions): Promise<TranscriberResult> }
-export interface DictationOptions { mode?: string; language?: string; pace?: Pace; tuning?: Partial<Tuning>; onUpdate: (u: LiveUpdate) => void; onLevel?: (rms: number, speech: boolean) => void; onError?: (e: unknown) => void }
+export interface DictationOptions { mode?: string; /** nul : détection automatique */ language?: string | null; pace?: Pace; tuning?: Partial<Tuning>; onUpdate: (u: LiveUpdate) => void; onLevel?: (rms: number, speech: boolean) => void; onError?: (e: unknown) => void }
 
 /** Phrase en cours : son audio, et ce qui a déjà été lu. */
 class Utterance {
@@ -55,7 +55,7 @@ export const decapitalize = (t: string) => t.replace(/^(\P{L}*)(\p{Lu})(?=\p{Ll}
 
 export class Dictation {
   finals: Sentence[] = [];
-  pace: Pace; mode: string; language: string; t: Tuning;
+  pace: Pace; mode: string; language: string | null; t: Tuning;
   /** audio reçu, en échantillons */ total = 0;
   stats = { reads: 0, busyMs: 0, accepted: 0, tokens: 0 };
   private asr: Asr; private o: DictationOptions;
@@ -69,7 +69,7 @@ export class Dictation {
   private idle: (() => void)[] = [];
 
   constructor(asr: Asr, o: DictationOptions) {
-    this.asr = asr; this.vad = asr.vad.fresh(); this.o = o; this.pace = o.pace ?? PACES.discret; this.mode = o.mode ?? "verbatim"; this.language = o.language ?? "fr";
+    this.asr = asr; this.vad = asr.vad.fresh(); this.o = o; this.pace = o.pace ?? PACES.discret; this.mode = o.mode ?? "verbatim"; this.language = o.language === undefined ? "fr" : o.language;
     this.t = { ...TUNING, ...o.tuning };
   }
 

@@ -27,6 +27,10 @@ const saved = {
   set(key: string, value: unknown) { localStorage.setItem(`dictee.${key}`, JSON.stringify(value)); },
 };
 const DEFAULT_SHORTCUT = "Ctrl+Space";
+/** Langues du modèle (liste d'earshot) ; « auto » laisse le modèle reconnaître la langue de chaque phrase. */
+const LANGUAGES = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
+const languageName = (code: string) => { const n = new Intl.DisplayNames(["fr"], { type: "language" }).of(code) ?? code; return n[0].toUpperCase() + n.slice(1); };
+const spoken = (): string | null => { const l = saved.get("language", "fr"); return LANGUAGES.includes(l) ? l : null; };
 let keys = saved.get<Keys>("keys", {}), prompts = saved.get<Prompt[]>("prompts", []), shortcut = saved.get("shortcut", DEFAULT_SHORTCUT);
 
 // --- raccourcis : une combinaison s'écrit "Ctrl+Alt+Shift+Meta+Touche"
@@ -53,7 +57,7 @@ function set(s: State, text = "") {
   label.textContent = { idle: "Modèle à charger", loading: "Chargement…", ready: "Prêt à dicter", starting: "Ouverture du micro…", live: "J'écoute…", stopping: "Fin de la phrase…", dead: "Indisponible" }[s];
   status.innerHTML = "";
   if (text) status.textContent = text;
-  else if (s === "ready") status.innerHTML = `Cliquez ou appuyez sur ${kbd(shortcut)}`;
+  else if (s === "ready") status.innerHTML = `Cliquez ou appuyez sur ${kbd(shortcut)} · ${spoken() ? languageName(spoken()!) : "langue détectée automatiquement"}`;
   else if (s === "live") status.innerHTML = `Parlez ; ${kbd(shortcut)} ou <kbd>Échap</kbd> pour arrêter`;
   if (s !== "live") mic.style.setProperty("--lvl", "1");
   for (const b of document.querySelectorAll<HTMLButtonElement>(".micro")) {
@@ -125,7 +129,7 @@ async function start(el?: HTMLTextAreaElement, button?: HTMLButtonElement) {
     const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
     await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
     const node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" }), pipe = new MessageChannel();
-    send({ type: "start", audio: pipe.port2, mode: "verbatim", pace: saved.get("fast", true) ? "rapide" : "discret" }, [pipe.port2]);
+    send({ type: "start", audio: pipe.port2, mode: "verbatim", pace: saved.get("fast", true) ? "rapide" : "discret", language: spoken() }, [pipe.port2]);
     node.port.postMessage(pipe.port1, [pipe.port1]);
     ctx.createMediaStreamSource(stream).connect(node);
     stream.getAudioTracks()[0].onended = () => { if (state === "live") stop("Le micro a été débranché."); };
@@ -289,6 +293,10 @@ for (const id of ["fast", "autocopy"]) {
   box.checked = saved.get(id, id === "fast");
   box.addEventListener("change", () => { saved.set(id, box.checked); if (id === "fast") send({ type: "set", pace: box.checked ? "rapide" : "discret" }); });
 }
+const languageSel = $<HTMLSelectElement>("language");
+languageSel.append(new Option("Détection automatique", "auto"), ...LANGUAGES.map((l) => [l, languageName(l)] as const).sort((a, b) => a[1].localeCompare(b[1], "fr")).map(([l, n]) => new Option(n, l)));
+languageSel.value = spoken() ?? "auto";
+languageSel.addEventListener("change", () => { saved.set("language", languageSel.value); send({ type: "set", language: spoken() }); if (state === "ready" && !note) set("ready"); });
 const shortcutBtn = $<HTMLButtonElement>("shortcut");
 let capturing = false;
 function showShortcut() {

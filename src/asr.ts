@@ -38,9 +38,10 @@ export class Transcriber {
     return t;
   }
 
-  prompt(language: string, mode: string) {
+  /** language nul : place laissée libre, le modèle écrit d'abord la langue entendue (jeton spécial, absent du texte). */
+  prompt(language: string | null, mode: string) {
     const id = (s: string) => this.tokenizer.id(s);
-    return [13764, id("<|startofcontext|>"), id("<|startoftranscript|>"), id("<|pnc|>"), id(`<|${mode}|>`), id(`<|${language}|>`)];
+    return [13764, id("<|startofcontext|>"), id("<|startoftranscript|>"), id("<|pnc|>"), id(`<|${mode}|>`), ...(language ? [id(`<|${language}|>`)] : [])];
   }
 
   /** Un seul calcul à la fois, dans l'ordre des demandes. */
@@ -55,7 +56,7 @@ export class Transcriber {
     const { data, frames } = (stream ?? new MelStream(this.filters)).compute(audio);
     const t1 = performance.now();
     let looped = false;
-    const r = await this.engine.run(data, frames, this.prompt(language ?? "fr", mode), {
+    const r = await this.engine.run(data, frames, this.prompt(language, mode), {
       draft, margin, slice, taps: timestamps, stop: (t) => (looped = trimTail(t)), onTokens: onToken && ((t) => onToken(this.tokenizer.decode(t))),
     });
     if (r.capped) trimTail(r.tokens, TRIM_BAR);

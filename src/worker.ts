@@ -6,8 +6,8 @@ import type { LiveUpdate } from "./live.ts";
 export type Pace = keyof typeof PACES;
 export type ToWorker =
   | { type: "load"; base?: string; model?: string; cache?: string }
-  | { type: "start"; audio: MessagePort; mode: string; pace: Pace }
-  | { type: "set"; pace?: Pace; mode?: string }
+  | { type: "start"; audio: MessagePort; mode: string; pace: Pace; language?: string | null }
+  | { type: "set"; pace?: Pace; mode?: string; language?: string | null }
   | { type: "stop" };
 export type FromWorker =
   | { type: "progress"; got: number; total: number }
@@ -50,7 +50,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     else if (data.type === "start" && asr) {
       let frames = 0, peak = 0;
       const s = session = new Dictation(asr, {
-        mode: data.mode, pace: PACES[data.pace],
+        mode: data.mode, pace: PACES[data.pace], language: data.language,
         onUpdate: (u) => post({ type: "text", ...u }),
         onLevel: (rms, speech) => { peak = Math.max(peak, rms); if (++frames % 2 === 0) { post({ type: "level", rms: peak, speech }); peak = 0; } },
         onError: (e) => post({ type: "error", message: message(e), fatal: false }),
@@ -61,6 +61,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     } else if (data.type === "set" && session) {
       if (data.pace) session.pace = PACES[data.pace];
       if (data.mode) session.mode = data.mode;
+      if (data.language !== undefined) session.language = data.language;
     } else if (data.type === "stop") await stop();
   } catch (e) { post({ type: "error", message: message(e), fatal: data.type === "load" }); }
 };
