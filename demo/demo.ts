@@ -379,4 +379,18 @@ addEventListener("keydown", (e) => {
   }
 }, true);
 
+// --- application installable : même site, donc mêmes consignes, clés et poids que dans l'onglet (même navigateur, même profil)
+// sw.js n'existe que dans le site construit (tools/pages.mjs) : ailleurs l'enregistrement échoue sans bruit
+void navigator.serviceWorker?.register(new URL("../sw.js", import.meta.url)).catch(() => undefined);
+type InstallPrompt = Event & { prompt(): Promise<{ outcome: "accepted" | "dismissed" }> };
+const install = $<HTMLButtonElement>("install");
+let installPrompt: InstallPrompt | undefined;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e as InstallPrompt; install.hidden = false; });
+addEventListener("appinstalled", () => { installPrompt = undefined; install.hidden = true; });
+install.onclick = async () => {
+  if (!installPrompt) return;
+  const { outcome } = await installPrompt.prompt();
+  if (outcome === "accepted") { installPrompt = undefined; install.hidden = true; }
+};
+
 renderPrompts(); showShortcut(); set("idle"); void boot();

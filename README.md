@@ -11,6 +11,9 @@ fois puis gardés par le navigateur). Détection de parole : Silero VAD, réécr
 - `Ctrl+Espace` lance et arrête la dictée (réglable), `Échap` l'arrête.
 - Retouche facultative du texte par un modèle en ligne (OpenRouter ou API d'Anthropic) : vos clés et vos consignes
   restent dans le stockage local du navigateur ; seul le texte à retoucher part chez le fournisseur choisi.
+- Installable comme application (bouton « Installer » ou icône de la barre d'adresse, Chrome ou Edge sur Windows, macOS
+  et Linux) : fenêtre à part, lancement hors connexion. L'application et l'onglet partagent consignes, clés et modèle
+  tant qu'on reste dans le même navigateur et le même profil (rien n'est synchronisé entre ordinateurs).
 
 Real-time French dictation in the browser, with a hand-written WebGPU engine for Cohere Transcribe 2 Nano (int8).
 
